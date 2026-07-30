@@ -1,8 +1,26 @@
 from fastapi import FastAPI
 
-from app.api.routes import health
+from app.api.routes import (
+    audit_logs,
+    companies,
+    contacts,
+    deals,
+    events,
+    health,
+    interactions,
+    playbooks,
+    tasks,
+)
 from app.core.config import settings
 
 app = FastAPI(title=settings.PROJECT_NAME)
 
 app.include_router(health.router)
+app.include_router(contacts.router)
+app.include_router(companies.router)
+app.include_router(deals.router)
+app.include_router(tasks.router)
+app.include_router(interactions.router)
+app.include_router(events.router)
+app.include_router(playbooks.router)
+app.include_router(audit_logs.router)
