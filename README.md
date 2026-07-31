@@ -3,10 +3,25 @@
 Backend for an autonomous business AI agent ecosystem — the CRM-grade
 data layer (contacts, companies, deals, tasks, interactions, events,
 versioned playbooks, audit log) that specialist agents (marketing,
-sales, HR, accounting, ...) and a voice/text command interface will be
+sales, HR, accounting, ...) and a voice/text command interface are
 built on top of. See `docs/BUSINESS_AI_ECOSYSTEM_PROMPT.md` for the
-full vision and phased build plan — this repo currently implements
-Phase 0 (data layer + CRUD API + migrations).
+full vision and phased build plan.
+
+Implemented so far: the data layer + CRUD API (Phase 0), and a first
+specialist agent — Sales/Leads — wired end to end on the shared
+`Agent` framework in `app/agents/` (Phase 2):
+
+- `GET /agents` — which agents are registered.
+- `POST /agents/sales/plan` — scores open deals and creates
+  prioritized follow-up tasks against the active `sales-follow-up`
+  playbook (auto-seeded on first run).
+- `POST /agents/sales/tasks/{id}/approve` — human-in-the-loop approval
+  that sends the follow-up, logs the interaction, and completes the
+  task. Every plan/send decision is recorded to `/audit-logs`.
+
+Adding another agent (marketing, HR, ...) means subclassing `Agent`
+and adding `@register_agent` — no orchestrator or route changes
+needed.
 
 ## Setup
 

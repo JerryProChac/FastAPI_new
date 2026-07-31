@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.api.routes import (
+    agents,
     audit_logs,
     companies,
     contacts,
@@ -24,3 +25,4 @@ app.include_router(interactions.router)
 app.include_router(events.router)
 app.include_router(playbooks.router)
 app.include_router(audit_logs.router)
+app.include_router(agents.router)
