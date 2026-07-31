@@ -207,16 +207,23 @@ a policy config (`autonomy_level` per action type, escalation rules).
 - Prefer extending the shared CRM/service layer over giving an
   individual agent its own storage or bespoke integration.
 - **Current phase:** Phase 0 (data layer), Phase 2 (one agent end to
-  end), Phase 3 (text command surface), and Phase 4 (learning loop)
-  are done:
+  end), Phase 3 (text command surface), Phase 4 (learning loop), and
+  Phase 5 (second agent) are done:
   - `app/models`, `app/services/crm.py` — the data layer.
-  - `app/agents/` — the `Agent` base class + registry, and `SalesAgent`
-    as the first implementation, wired at `POST /agents/{name}/plan`
-    and `POST /agents/{name}/tasks/{id}/approve`.
+  - `app/agents/` — the `Agent` base class + registry, `SalesAgent`
+    (deals → follow-up tasks), and `HRAgent` (contacts in an
+    `onboarding`/`review_due` stage → follow-up tasks), both wired at
+    `POST /agents/{name}/plan` and `POST /agents/{name}/tasks/{id}/approve`.
+    Adding `HRAgent` took zero schema changes and zero orchestrator/route
+    changes — a subclass plus `@register_agent` was the whole
+    integration, confirming the registry pattern actually generalizes
+    rather than being sales-shaped in disguise.
   - `app/command/interpreter.py` — `POST /command`, a rule-based
     text-command router (not LLM-backed yet) covering worklist
     queries, running an agent's plan, approving a task, and looking up
-    a contact/company/deal by name.
+    a contact/company/deal by name. Both agents are reachable through
+    it already ("run the hr plan" works the same as "run the sales
+    plan") since it dispatches by name against the registry.
   - `app/learning/` — `evaluator.py` runs the self-correcting cycle
     (`POST /learning/run`): promotes a challenger playbook version that
     beats the incumbent by a margin, retires one that falls behind,
@@ -228,16 +235,15 @@ a policy config (`autonomy_level` per action type, escalation rules).
     LLM call later. New tasks already split 80/20 between a playbook's
     active and challenger versions (`Agent.get_playbook_version_for_task`)
     so a challenger earns real outcome data before any promotion
-    decision touches it.
+    decision touches it. This applies to both agents' playbooks.
 
   Phase 1's event-driven task spawning was intentionally skipped for
-  now — the sales agent's `plan()` scans open deals directly. `/learning/run`
-  is also not on any schedule yet — it's meant to be hit by a cron, and
-  nothing in this backend calls it automatically. Next up: Phase 5 (add
-  the next agent, e.g. marketing or HR, reusing `app/agents/base.py`
-  as-is — and it'll be reachable through `/command` for free once its
-  plan/approve verbs are added to the interpreter's grammar), and
-  Phase 6 (swap the rule-based command interpreter and challenger
-  generator for something LLM-backed, put real speech-to-text/
-  text-to-speech in front of `/command`, and wire up an actual
-  scheduler for `/learning/run`).
+  now — both agents' `plan()` scan CRM state directly (open deals;
+  contacts in a tracked stage) rather than reacting to events.
+  `/learning/run` is also not on any schedule yet — it's meant to be
+  hit by a cron, and nothing in this backend calls it automatically.
+  Next up: Phase 6 (swap the rule-based command interpreter and
+  challenger generator for something LLM-backed, put real
+  speech-to-text/text-to-speech in front of `/command`, and wire up an
+  actual scheduler for `/learning/run`), or a third agent (marketing,
+  accounting) if more breadth is wanted before Phase 6's depth.

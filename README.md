@@ -7,21 +7,28 @@ sales, HR, accounting, ...) and a voice/text command interface are
 built on top of. See `docs/BUSINESS_AI_ECOSYSTEM_PROMPT.md` for the
 full vision and phased build plan.
 
-Implemented so far: the data layer + CRUD API (Phase 0), and a first
-specialist agent — Sales/Leads — wired end to end on the shared
-`Agent` framework in `app/agents/` (Phase 2):
+Implemented so far: the data layer + CRUD API (Phase 0), and two
+specialist agents wired end to end on the shared `Agent` framework in
+`app/agents/` (Phase 2 + Phase 5):
 
-- `GET /agents` — which agents are registered.
-- `POST /agents/sales/plan` — scores open deals and creates
-  prioritized follow-up tasks against the active `sales-follow-up`
-  playbook (auto-seeded on first run).
-- `POST /agents/sales/tasks/{id}/approve` — human-in-the-loop approval
+- `GET /agents` — which agents are registered (`["hr", "sales"]`).
+- **Sales/Leads** (`app/agents/sales.py`) — scores open deals and
+  creates prioritized follow-up tasks against the active
+  `sales-follow-up` playbook.
+- **HR** (`app/agents/hr.py`) — scores contacts sitting in an
+  `onboarding` or `review_due` stage and creates follow-up tasks
+  against the active `hr-outreach` playbook. No hiring/firing action
+  lives here — those stay manual regardless of autonomy level.
+- `POST /agents/{name}/plan` — runs an agent's planning pass.
+- `POST /agents/{name}/tasks/{id}/approve` — human-in-the-loop approval
   that sends the follow-up, logs the interaction, and completes the
   task. Every plan/send decision is recorded to `/audit-logs`.
 
-Adding another agent (marketing, HR, ...) means subclassing `Agent`
-and adding `@register_agent` — no orchestrator or route changes
-needed.
+Adding the HR agent required zero schema changes and zero changes to
+the orchestrator, routes, or command interpreter — subclassing `Agent`
+and adding `@register_agent` was the entire integration, which is what
+"self-growing" is meant to mean in practice. The next agent (marketing,
+accounting, ...) follows the same path.
 
 Also implemented: a single text-command surface (Phase 3) at
 `POST /command` — `{"text": "..."}` in, a plain-language `reply` out.
