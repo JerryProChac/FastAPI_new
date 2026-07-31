@@ -232,6 +232,13 @@ a policy config (`autonomy_level` per action type, escalation rules).
       (`app/agents/sales.py` `_schedule_next_attempt_on_no_response`),
       capped at `MAX_FOLLOWUP_ATTEMPTS` (3) — a real cadence instead
       of a single nudge, without nagging a dead lead forever.
+    - A task completed with outcome `won`/`lost` immediately moves its
+      linked deal to that stage (`app/events/handlers.py`
+      `_sync_deal_stage_from_task_outcome`) — closing a task is what a
+      seller actually does, so the pipeline shouldn't need a second,
+      manual `PATCH /deals/{id}` to catch up. This logs
+      `deal.stage_changed` itself, so it cascades straight into the
+      cancellation reaction above in the same step.
   - `app/agents/` — the `Agent` base class + registry, `SalesAgent`
     (deals → follow-up tasks), and `HRAgent` (contacts in an
     `onboarding`/`review_due` stage → follow-up tasks), both wired at
@@ -271,10 +278,10 @@ a policy config (`autonomy_level` per action type, escalation rules).
   What's still explicitly out of scope: real speech-to-text/
   text-to-speech (no audio path exists yet; `/command` is text-in/
   text-out and voice is meant to sit in front of it unchanged once an
-  STT/TTS provider is chosen), and event reactions beyond the four
-  wired above — a `task.completed` outcome of anything other than
-  `no_response` (won/lost/replied/failed) doesn't trigger anything yet,
-  and HR has no analogous cadence for a contact that doesn't respond.
-  Next up: a third agent (marketing, accounting, ...) to keep proving
-  the registry scales, or widening event coverage further (e.g. an HR
-  cadence, or reacting to a deal stalling with no activity for N days).
+  STT/TTS provider is chosen), and event reactions beyond the five
+  wired above — a `task.completed` outcome of `replied`/`failed`
+  doesn't trigger anything yet, and HR has no analogous cadence for a
+  contact that doesn't respond. Next up: a third agent (marketing,
+  accounting, ...) to keep proving the registry scales, or widening
+  event coverage further (e.g. an HR cadence, or reacting to a deal
+  stalling with no activity for N days).

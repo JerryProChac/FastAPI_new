@@ -55,8 +55,16 @@ Reactions wired today:
   (`app/agents/sales.py` `_schedule_next_attempt_on_no_response`) — a
   real cadence instead of a one-shot nudge. Capped at
   `MAX_FOLLOWUP_ATTEMPTS` (3) so it can't nag a dead lead forever.
+- Completing a task with outcome `won` or `lost`
+  (`POST /tasks/{id}/complete`) automatically moves the linked deal to
+  that stage (`app/events/handlers.py`
+  `_sync_deal_stage_from_task_outcome`) — closing out a task is what a
+  seller actually does, so the pipeline shouldn't need a second, manual
+  `PATCH /deals/{id}` to catch up. This logs `deal.stage_changed`
+  itself, so it cascades straight into the cancellation reaction above
+  and cleans up any other open tasks on that deal in the same step.
 
-Both skip cleanly (no duplicate, no error) when a task's already open,
+All of these skip cleanly (no duplicate, no error) when a task's already open,
 the deal's already closed, or the interaction was outbound (the
 agent's own send) — see `app/agents/sales.py` /
 `app/agents/hr.py` for the handlers themselves.
