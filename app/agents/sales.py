@@ -48,7 +48,7 @@ class SalesAgent(Agent):
         return self.crm.db.scalars(stmt).first() is not None
 
     def plan(self) -> list[Task]:
-        version = self.get_active_playbook_version("sales-follow-up", DEFAULT_PROMPT)
+        version = self.get_playbook_version_for_task("sales-follow-up", DEFAULT_PROMPT)
         open_deals = self.crm.db.scalars(select(Deal).where(Deal.stage.in_(OPEN_STAGES)))
 
         created: list[Task] = []

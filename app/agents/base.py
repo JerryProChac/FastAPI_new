@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractmethod
 from typing import ClassVar
 
-from sqlalchemy import select
-
-from app.models import Interaction, Playbook, PlaybookVersion, Task
+from app.models import Interaction, PlaybookVersion, Task
 from app.models.enums import AutonomyLevel, TaskStatus
 from app.services.crm import CRMService
+
+CHALLENGER_TRAFFIC_SHARE = 0.2
 
 
 class _SafeDict(dict):
@@ -45,10 +46,18 @@ class Agent(ABC):
         """Actually perform a task's action (send the message, place the
         call, ...) and log the resulting Interaction."""
 
-    def get_active_playbook_version(self, playbook_name: str, default_prompt: str) -> PlaybookVersion:
-        """Fetch this agent's active playbook version, seeding a v1 from
-        `default_prompt` the first time it's asked for."""
-        playbook = self.crm.db.scalars(select(Playbook).where(Playbook.name == playbook_name)).first()
+    def get_playbook_version_for_task(self, playbook_name: str, default_prompt: str) -> PlaybookVersion:
+        """Pick which playbook version a new task should run, seeding a
+        v1 from `default_prompt` the first time it's asked for.
+
+        If the learning loop currently has a challenger version under
+        test for this playbook, a fixed share of new tasks are routed
+        to it instead of the active version — that's what lets it earn
+        its own outcome stats without ever fully replacing the
+        incumbent until `run_learning_cycle` decides it's proven
+        better (see app/learning/evaluator.py).
+        """
+        playbook = self.crm.get_playbook_by_name(playbook_name)
         if playbook is None:
             playbook = self.crm.playbooks.create(name=playbook_name, agent=self.name)
 
@@ -60,6 +69,10 @@ class Agent(ABC):
                 prompt=default_prompt,
                 is_active=True,
             )
+
+        challenger = next((v for v in playbook.versions if v.is_challenger), None)
+        if challenger is not None and random.random() < CHALLENGER_TRAFFIC_SHARE:
+            return challenger
         return active
 
     def approve(self, task: Task) -> Interaction:

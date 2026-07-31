@@ -34,6 +34,7 @@ class PlaybookVersion(Base):
     version: Mapped[int] = mapped_column(default=1)
     prompt: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(default=False)
+    is_challenger: Mapped[bool] = mapped_column(default=False)
     success_count: Mapped[int] = mapped_column(default=0)
     failure_count: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)

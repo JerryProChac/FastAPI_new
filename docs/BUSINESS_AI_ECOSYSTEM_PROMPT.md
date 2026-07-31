@@ -207,7 +207,8 @@ a policy config (`autonomy_level` per action type, escalation rules).
 - Prefer extending the shared CRM/service layer over giving an
   individual agent its own storage or bespoke integration.
 - **Current phase:** Phase 0 (data layer), Phase 2 (one agent end to
-  end), and Phase 3 (text command surface) are done:
+  end), Phase 3 (text command surface), and Phase 4 (learning loop)
+  are done:
   - `app/models`, `app/services/crm.py` — the data layer.
   - `app/agents/` — the `Agent` base class + registry, and `SalesAgent`
     as the first implementation, wired at `POST /agents/{name}/plan`
@@ -216,13 +217,27 @@ a policy config (`autonomy_level` per action type, escalation rules).
     text-command router (not LLM-backed yet) covering worklist
     queries, running an agent's plan, approving a task, and looking up
     a contact/company/deal by name.
+  - `app/learning/` — `evaluator.py` runs the self-correcting cycle
+    (`POST /learning/run`): promotes a challenger playbook version that
+    beats the incumbent by a margin, retires one that falls behind,
+    spins up a new challenger for a version with a sustained-low
+    success rate, and never acts below a minimum sample size.
+    `digest.py` (`GET /learning/digest`) is the plain-language weekly
+    summary. `challenger.py`'s variant generation is a naive rule-based
+    rewrite — the one piece that's an explicit placeholder for a real
+    LLM call later. New tasks already split 80/20 between a playbook's
+    active and challenger versions (`Agent.get_playbook_version_for_task`)
+    so a challenger earns real outcome data before any promotion
+    decision touches it.
 
   Phase 1's event-driven task spawning was intentionally skipped for
-  now — the sales agent's `plan()` scans open deals directly. Next up:
-  Phase 4 (learning-loop automation — right now playbook version
-  promotion is a manual API call, not automatic), Phase 5 (add the
-  next agent, e.g. marketing or HR, reusing `app/agents/base.py`
+  now — the sales agent's `plan()` scans open deals directly. `/learning/run`
+  is also not on any schedule yet — it's meant to be hit by a cron, and
+  nothing in this backend calls it automatically. Next up: Phase 5 (add
+  the next agent, e.g. marketing or HR, reusing `app/agents/base.py`
   as-is — and it'll be reachable through `/command` for free once its
   plan/approve verbs are added to the interpreter's grammar), and
-  Phase 6 (swap the rule-based interpreter for something LLM-backed,
-  and put real speech-to-text/text-to-speech in front of `/command`).
+  Phase 6 (swap the rule-based command interpreter and challenger
+  generator for something LLM-backed, put real speech-to-text/
+  text-to-speech in front of `/command`, and wire up an actual
+  scheduler for `/learning/run`).

@@ -42,6 +42,9 @@ class CRMService:
         self.playbook_versions = Repository(db, PlaybookVersion)
         self.audit_logs = Repository(db, AuditLog)
 
+    def get_playbook_by_name(self, name: str) -> Playbook | None:
+        return self.db.scalars(select(Playbook).where(Playbook.name == name)).first()
+
     def create_task(self, **kwargs: Any) -> Task:
         task = self.tasks.create(**kwargs)
         self.log_event("task.created", {"task_id": str(task.id)})

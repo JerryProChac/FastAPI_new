@@ -10,6 +10,7 @@ from app.api.routes import (
     events,
     health,
     interactions,
+    learning,
     playbooks,
     tasks,
 )
@@ -28,3 +29,4 @@ app.include_router(playbooks.router)
 app.include_router(audit_logs.router)
 app.include_router(agents.router)
 app.include_router(command.router)
+app.include_router(learning.router)

@@ -37,6 +37,7 @@ class PlaybookVersionRead(PlaybookVersionBase):
     playbook_id: uuid.UUID
     version: int
     is_active: bool
+    is_challenger: bool
     success_count: int
     failure_count: int
     created_at: datetime
