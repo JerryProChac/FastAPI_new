@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from sqlalchemy import select
 
 from app.agents.base import Agent, render_prompt
 from app.agents.registry import register_agent
+from app.events.bus import on
 from app.models import Deal, Interaction, Task
 from app.models.enums import (
     AutonomyLevel,
@@ -15,6 +17,7 @@ from app.models.enums import (
     TaskOutcome,
     TaskStatus,
 )
+from app.services.crm import CRMService
 
 DEFAULT_PROMPT = (
     "Hi {first_name}, checking in on {deal_title} — is now still a good "
@@ -106,3 +109,42 @@ class SalesAgent(Agent):
             outcome="sent",
         )
         return interaction
+
+
+@on("interaction.logged")
+def _react_to_reply(crm: CRMService, payload: dict) -> None:
+    """React to an inbound reply the moment it's logged, instead of
+    waiting for the next plan() poll to notice the deal again. Skips
+    outbound interactions (the agent's own sends), deals that are
+    already closed, and deals that already have an open follow-up."""
+    if payload.get("direction") != InteractionDirection.INBOUND.value:
+        return
+    deal_id = payload.get("deal_id")
+    if not deal_id:
+        return
+
+    deal = crm.deals.get(uuid.UUID(deal_id))
+    if deal is None or deal.stage not in OPEN_STAGES:
+        return
+
+    agent = SalesAgent(crm)
+    if agent._has_open_task(deal):
+        return
+
+    version = agent.get_playbook_version_for_task("sales-follow-up", DEFAULT_PROMPT)
+    task = crm.create_task(
+        title=f"Reply needed: {deal.title}",
+        description=version.prompt,
+        priority_score=agent.score_deal(deal) + 100,  # an inbound reply is the clearest signal we have
+        assigned_agent=agent.name,
+        autonomy_level=agent.default_autonomy,
+        contact_id=deal.contact_id,
+        deal_id=deal.id,
+        playbook_version_id=version.id,
+    )
+    crm.record_decision(
+        agent=agent.name,
+        action="react_to_reply",
+        autonomy_level=task.autonomy_level.value,
+        input_snapshot={"deal_id": deal_id, "interaction_id": payload.get("interaction_id")},
+    )

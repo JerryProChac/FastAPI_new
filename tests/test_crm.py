@@ -95,7 +95,7 @@ def test_interactions_and_events_are_logged(client: TestClient) -> None:
     assert interaction.status_code == 201
 
     events = client.get("/events").json()
-    assert any(e["type"] == "task.created" for e in events) or events == []
+    assert any(e["type"] == "interaction.logged" for e in events)
 
     client.post("/events", json={"type": "custom.note", "payload": {"note": "hi"}})
     events = client.get("/events").json()

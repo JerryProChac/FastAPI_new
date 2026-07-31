@@ -206,9 +206,21 @@ a policy config (`autonomy_level` per action type, escalation rules).
   explicitly, the system never grants itself more trust.
 - Prefer extending the shared CRM/service layer over giving an
   individual agent its own storage or bespoke integration.
-- **Current phase:** Phases 0 and 2 through 6 are done (Phase 1's
-  event-driven task spawning is the one intentional gap — see below):
+- **Current phase:** All of Phases 0 through 6 are done:
   - `app/models`, `app/services/crm.py` — the data layer.
+  - `app/events/bus.py` — a small in-process pub/sub (`on(event_type)`
+    decorator, `dispatch`). `CRMService.log_event` calls `dispatch`
+    after persisting the event, so anything already calling
+    `log_event`/`log_interaction` gets reactive subscribers for free.
+    Two reactions are wired: an inbound interaction on an open deal
+    immediately creates a sales follow-up task (`app/agents/sales.py`
+    `_react_to_reply`), and a contact's `relationship_stage` PATCHing
+    into `onboarding`/`review_due` immediately creates the matching HR
+    task (`app/agents/hr.py` `_react_to_stage_change`, triggered by a
+    `contact.stage_changed` event logged from the PATCH route). This
+    is deliberately scoped to *transitions* (PATCH), not creation —
+    reacting on create would double up with the existing `plan()`
+    tests that create-then-plan in one step.
   - `app/agents/` — the `Agent` base class + registry, `SalesAgent`
     (deals → follow-up tasks), and `HRAgent` (contacts in an
     `onboarding`/`review_due` stage → follow-up tasks), both wired at
@@ -245,11 +257,12 @@ a policy config (`autonomy_level` per action type, escalation rules).
     lifespan) that calls `run_learning_cycle` on an interval instead of
     needing something external to hit `POST /learning/run`.
 
-  What's still explicitly out of scope: Phase 1's event-driven task
-  spawning (both agents' `plan()` scan CRM state directly — open deals,
-  contacts in a tracked stage — rather than reacting to domain events),
-  and real speech-to-text/text-to-speech (no audio path exists yet;
-  `/command` is text-in/text-out and voice is meant to sit in front of
-  it unchanged once an STT/TTS provider is chosen). Next up: a third
-  agent (marketing, accounting, ...) to keep proving the registry
-  scales, or building the event-driven backbone Phase 1 skipped.
+  What's still explicitly out of scope: real speech-to-text/
+  text-to-speech (no audio path exists yet; `/command` is text-in/
+  text-out and voice is meant to sit in front of it unchanged once an
+  STT/TTS provider is chosen), and event reactions beyond the two
+  wired above — deal-stage changes, task outcomes, and company/company-level
+  events don't spawn anything yet, they're just logged. Next up: a
+  third agent (marketing, accounting, ...) to keep proving the registry
+  scales, or widening event coverage (e.g. reacting to a deal being
+  marked lost, or a task completing with a bad outcome).

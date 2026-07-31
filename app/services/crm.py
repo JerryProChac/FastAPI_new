@@ -17,6 +17,7 @@ from app.models import (
     PlaybookVersion,
     Task,
 )
+from app.events.bus import dispatch
 from app.models.enums import TaskOutcome, TaskStatus
 from app.services.base import Repository
 
@@ -51,10 +52,27 @@ class CRMService:
         return task
 
     def log_interaction(self, **kwargs: Any) -> Interaction:
-        return self.interactions.create(**kwargs)
+        interaction = self.interactions.create(**kwargs)
+        self.log_event(
+            "interaction.logged",
+            {
+                "interaction_id": str(interaction.id),
+                "contact_id": str(interaction.contact_id) if interaction.contact_id else None,
+                "deal_id": str(interaction.deal_id) if interaction.deal_id else None,
+                "channel": interaction.channel.value,
+                "direction": interaction.direction.value,
+            },
+        )
+        return interaction
 
     def log_event(self, type: str, payload: dict | None = None) -> Event:
-        return self.events.create(type=type, payload=payload or {})
+        """Persist an event and synchronously dispatch it to any handlers
+        registered via `app.events.bus.on` — this is what lets agents
+        react immediately to something happening instead of only
+        finding out on their next plan() poll."""
+        event = self.events.create(type=type, payload=payload or {})
+        dispatch(type, payload or {}, self)
+        return event
 
     def record_decision(
         self,

@@ -36,7 +36,21 @@ def update_contact(
     contact = crm.contacts.get(contact_id)
     if contact is None:
         raise HTTPException(status_code=404, detail="Contact not found")
-    return crm.contacts.update(contact, **payload.model_dump(exclude_unset=True))
+
+    previous_stage = contact.relationship_stage
+    updated = crm.contacts.update(contact, **payload.model_dump(exclude_unset=True))
+
+    if updated.relationship_stage != previous_stage:
+        crm.log_event(
+            "contact.stage_changed",
+            {
+                "contact_id": str(updated.id),
+                "from_stage": previous_stage,
+                "to_stage": updated.relationship_stage,
+            },
+        )
+
+    return updated
 
 
 @router.delete("/{contact_id}", status_code=204)

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from sqlalchemy import select
 
 from app.agents.base import Agent, render_prompt
 from app.agents.registry import register_agent
+from app.events.bus import on
 from app.models import Contact, Interaction, Task
 from app.models.enums import AutonomyLevel, InteractionChannel, InteractionDirection, TaskOutcome, TaskStatus
+from app.services.crm import CRMService
 
 DEFAULT_PROMPT = "Hi {first_name}, {reason} Let me know if anything comes up."
 
@@ -104,3 +107,40 @@ class HRAgent(Agent):
             outcome="sent",
         )
         return interaction
+
+
+@on("contact.stage_changed")
+def _react_to_stage_change(crm: CRMService, payload: dict) -> None:
+    """React the moment a contact's relationship_stage changes into a
+    tracked stage, instead of waiting for the next plan() poll."""
+    if payload.get("to_stage") not in REASON_BY_STAGE:
+        return
+    contact_id = payload.get("contact_id")
+    if not contact_id:
+        return
+
+    contact = crm.contacts.get(uuid.UUID(contact_id))
+    if contact is None:
+        return
+
+    agent = HRAgent(crm)
+    if agent._has_open_task(contact):
+        return
+
+    version = agent.get_playbook_version_for_task("hr-outreach", DEFAULT_PROMPT)
+    name = f"{contact.first_name} {contact.last_name}".strip()
+    task = crm.create_task(
+        title=f"HR follow-up ({contact.relationship_stage}): {name}",
+        description=version.prompt,
+        priority_score=agent.score_contact(contact),
+        assigned_agent=agent.name,
+        autonomy_level=agent.default_autonomy,
+        contact_id=contact.id,
+        playbook_version_id=version.id,
+    )
+    crm.record_decision(
+        agent=agent.name,
+        action="react_to_stage_change",
+        autonomy_level=task.autonomy_level.value,
+        input_snapshot={"contact_id": contact_id, "to_stage": payload.get("to_stage")},
+    )

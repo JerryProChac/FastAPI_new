@@ -30,6 +30,25 @@ and adding `@register_agent` was the entire integration, which is what
 "self-growing" is meant to mean in practice. The next agent (marketing,
 accounting, ...) follows the same path.
 
+Also implemented (Phase 1): agents react to things happening instead
+of only finding out on their next `plan()` poll. `app/events/bus.py`
+is a small in-process pub/sub — `CRMService.log_event` dispatches to
+any handler registered against that event type via `@on("...")`.
+Two reactions are wired today:
+
+- Logging an **inbound** interaction on an open deal
+  (`POST /interactions`) immediately creates a `"Reply needed: ..."`
+  sales task — you don't have to wait for the next
+  `/agents/sales/plan` to notice the lead replied.
+- Patching a contact's `relationship_stage` into `onboarding` or
+  `review_due` (`PATCH /contacts/{id}`) immediately creates the
+  matching HR follow-up task.
+
+Both skip cleanly (no duplicate, no error) when a task's already open,
+the deal's already closed, or the interaction was outbound (the
+agent's own send) — see `app/agents/sales.py` /
+`app/agents/hr.py` for the handlers themselves.
+
 Also implemented: a single text-command surface (Phase 3) at
 `POST /command` — `{"text": "..."}` in, a plain-language `reply` out.
 It's a small deterministic rule-based router (`app/command/interpreter.py`),
