@@ -34,7 +34,7 @@ Also implemented (Phase 1): agents react to things happening instead
 of only finding out on their next `plan()` poll. `app/events/bus.py`
 is a small in-process pub/sub — `CRMService.log_event` dispatches to
 any handler registered against that event type via `@on("...")`.
-Two reactions are wired today:
+Reactions wired today:
 
 - Logging an **inbound** interaction on an open deal
   (`POST /interactions`) immediately creates a `"Reply needed: ..."`
@@ -43,6 +43,18 @@ Two reactions are wired today:
 - Patching a contact's `relationship_stage` into `onboarding` or
   `review_due` (`PATCH /contacts/{id}`) immediately creates the
   matching HR follow-up task.
+- Patching a deal's `stage` to `won` or `lost` (`PATCH /deals/{id}`)
+  immediately **cancels** any of its still-open follow-up tasks
+  (`CRMService.cancel_task`, `app/events/handlers.py`) — nothing sits
+  stale in a worklist for a deal that's already closed. Cancellation
+  never touches playbook success/failure counts (it's not a signal
+  the playbook worked or didn't), and every cancellation is recorded
+  to `/audit-logs` just like any other agent decision.
+- A sales task completed with outcome `no_response` automatically
+  schedules the next follow-up attempt ~3 days out
+  (`app/agents/sales.py` `_schedule_next_attempt_on_no_response`) — a
+  real cadence instead of a one-shot nudge. Capped at
+  `MAX_FOLLOWUP_ATTEMPTS` (3) so it can't nag a dead lead forever.
 
 Both skip cleanly (no duplicate, no error) when a task's already open,
 the deal's already closed, or the interaction was outbound (the

@@ -212,15 +212,26 @@ a policy config (`autonomy_level` per action type, escalation rules).
     decorator, `dispatch`). `CRMService.log_event` calls `dispatch`
     after persisting the event, so anything already calling
     `log_event`/`log_interaction` gets reactive subscribers for free.
-    Two reactions are wired: an inbound interaction on an open deal
-    immediately creates a sales follow-up task (`app/agents/sales.py`
-    `_react_to_reply`), and a contact's `relationship_stage` PATCHing
-    into `onboarding`/`review_due` immediately creates the matching HR
-    task (`app/agents/hr.py` `_react_to_stage_change`, triggered by a
-    `contact.stage_changed` event logged from the PATCH route). This
-    is deliberately scoped to *transitions* (PATCH), not creation —
-    reacting on create would double up with the existing `plan()`
-    tests that create-then-plan in one step.
+    Reactions wired so far, all deliberately scoped to *transitions*
+    (PATCH), not creation — reacting on create would double up with
+    the existing `plan()` tests that create-then-plan in one step:
+    - An inbound interaction on an open deal immediately creates a
+      sales follow-up task (`app/agents/sales.py` `_react_to_reply`).
+    - A contact's `relationship_stage` PATCHing into
+      `onboarding`/`review_due` immediately creates the matching HR
+      task (`app/agents/hr.py` `_react_to_stage_change`, triggered by
+      a `contact.stage_changed` event logged from the PATCH route).
+    - A deal's `stage` PATCHing to `won`/`lost` immediately cancels
+      any of its still-open tasks (`app/events/handlers.py`
+      `_cancel_open_tasks_for_closed_deal`, via the new
+      `CRMService.cancel_task` — deliberately doesn't touch playbook
+      success/failure counts, and is recorded to `/audit-logs` like
+      any other agent decision).
+    - A sales task completed with outcome `no_response` schedules the
+      next follow-up attempt ~3 days out
+      (`app/agents/sales.py` `_schedule_next_attempt_on_no_response`),
+      capped at `MAX_FOLLOWUP_ATTEMPTS` (3) — a real cadence instead
+      of a single nudge, without nagging a dead lead forever.
   - `app/agents/` — the `Agent` base class + registry, `SalesAgent`
     (deals → follow-up tasks), and `HRAgent` (contacts in an
     `onboarding`/`review_due` stage → follow-up tasks), both wired at
@@ -260,9 +271,10 @@ a policy config (`autonomy_level` per action type, escalation rules).
   What's still explicitly out of scope: real speech-to-text/
   text-to-speech (no audio path exists yet; `/command` is text-in/
   text-out and voice is meant to sit in front of it unchanged once an
-  STT/TTS provider is chosen), and event reactions beyond the two
-  wired above — deal-stage changes, task outcomes, and company/company-level
-  events don't spawn anything yet, they're just logged. Next up: a
-  third agent (marketing, accounting, ...) to keep proving the registry
-  scales, or widening event coverage (e.g. reacting to a deal being
-  marked lost, or a task completing with a bad outcome).
+  STT/TTS provider is chosen), and event reactions beyond the four
+  wired above — a `task.completed` outcome of anything other than
+  `no_response` (won/lost/replied/failed) doesn't trigger anything yet,
+  and HR has no analogous cadence for a contact that doesn't respond.
+  Next up: a third agent (marketing, accounting, ...) to keep proving
+  the registry scales, or widening event coverage further (e.g. an HR
+  cadence, or reacting to a deal stalling with no activity for N days).

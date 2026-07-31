@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
@@ -25,6 +26,10 @@ DEFAULT_PROMPT = (
 )
 
 OPEN_STAGES = (DealStage.LEAD, DealStage.QUALIFIED, DealStage.PROPOSAL, DealStage.NEGOTIATION)
+
+MAX_FOLLOWUP_ATTEMPTS = 3
+FOLLOWUP_CADENCE = timedelta(days=3)
+_ATTEMPT_RE = re.compile(r"attempt (\d+)", re.IGNORECASE)
 
 
 @register_agent
@@ -147,4 +152,57 @@ def _react_to_reply(crm: CRMService, payload: dict) -> None:
         action="react_to_reply",
         autonomy_level=task.autonomy_level.value,
         input_snapshot={"deal_id": deal_id, "interaction_id": payload.get("interaction_id")},
+    )
+
+
+def _next_attempt_number(title: str) -> int:
+    match = _ATTEMPT_RE.search(title)
+    return int(match.group(1)) + 1 if match else 2
+
+
+@on("task.completed")
+def _schedule_next_attempt_on_no_response(crm: CRMService, payload: dict) -> None:
+    """Keep a follow-up cadence going: a sales task that closes with
+    "no response" schedules the next attempt a few days out instead of
+    the deal just going quiet until someone remembers to check on it.
+    Caps at MAX_FOLLOWUP_ATTEMPTS so this can't nag forever."""
+    if payload.get("outcome") != TaskOutcome.NO_RESPONSE.value:
+        return
+    task_id = payload.get("task_id")
+    if not task_id:
+        return
+
+    task = crm.tasks.get(uuid.UUID(task_id))
+    if task is None or task.assigned_agent != "sales" or task.deal_id is None:
+        return
+
+    deal = task.deal
+    if deal is None or deal.stage not in OPEN_STAGES:
+        return
+
+    attempt = _next_attempt_number(task.title)
+    if attempt > MAX_FOLLOWUP_ATTEMPTS:
+        return
+
+    agent = SalesAgent(crm)
+    if agent._has_open_task(deal):
+        return
+
+    version = agent.get_playbook_version_for_task("sales-follow-up", DEFAULT_PROMPT)
+    next_task = crm.create_task(
+        title=f"Follow up (attempt {attempt}): {deal.title}",
+        description=version.prompt,
+        priority_score=agent.score_deal(deal),
+        due_at=datetime.utcnow() + FOLLOWUP_CADENCE,
+        assigned_agent=agent.name,
+        autonomy_level=agent.default_autonomy,
+        contact_id=deal.contact_id,
+        deal_id=deal.id,
+        playbook_version_id=version.id,
+    )
+    crm.record_decision(
+        agent=agent.name,
+        action="schedule_next_attempt",
+        autonomy_level=next_task.autonomy_level.value,
+        input_snapshot={"deal_id": str(deal.id), "attempt": attempt, "previous_task_id": task_id},
     )

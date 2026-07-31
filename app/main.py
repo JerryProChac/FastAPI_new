@@ -19,6 +19,7 @@ from app.api.routes import (
 )
 from app.core.config import settings
 from app.core.scheduler import start_scheduler, stop_scheduler
+from app.events import handlers  # noqa: F401  (import registers cross-cutting event reactions)
 
 
 @asynccontextmanager

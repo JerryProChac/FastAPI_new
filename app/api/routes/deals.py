@@ -32,7 +32,21 @@ def update_deal(deal_id: uuid.UUID, payload: DealUpdate, crm: CRMService = Depen
     deal = crm.deals.get(deal_id)
     if deal is None:
         raise HTTPException(status_code=404, detail="Deal not found")
-    return crm.deals.update(deal, **payload.model_dump(exclude_unset=True))
+
+    previous_stage = deal.stage
+    updated = crm.deals.update(deal, **payload.model_dump(exclude_unset=True))
+
+    if updated.stage != previous_stage:
+        crm.log_event(
+            "deal.stage_changed",
+            {
+                "deal_id": str(updated.id),
+                "from_stage": previous_stage.value,
+                "to_stage": updated.stage.value,
+            },
+        )
+
+    return updated
 
 
 @router.delete("/{deal_id}", status_code=204)

@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.events.bus import dispatch
 from app.models import (
     AuditLog,
     Company,
@@ -17,7 +18,6 @@ from app.models import (
     PlaybookVersion,
     Task,
 )
-from app.events.bus import dispatch
 from app.models.enums import TaskOutcome, TaskStatus
 from app.services.base import Repository
 
@@ -108,6 +108,20 @@ class CRMService:
                 self.db.commit()
 
         self.log_event("task.completed", {"task_id": str(task.id), "outcome": outcome.value})
+        return task
+
+    def cancel_task(self, task: Task, *, reason: str) -> Task:
+        """Cancel a task that's moot — e.g. its deal already closed —
+        rather than leaving it to sit stale in a worklist until a human
+        notices. Deliberately doesn't touch playbook success/failure
+        counts: a cancellation says nothing about whether the playbook
+        would have worked, so it shouldn't skew the learning loop."""
+        task.status = TaskStatus.CANCELLED
+        task.completed_at = datetime.utcnow()
+        self.db.commit()
+        self.db.refresh(task)
+
+        self.log_event("task.cancelled", {"task_id": str(task.id), "reason": reason})
         return task
 
     def worklist(self, *, limit: int = 20) -> list[Task]:
