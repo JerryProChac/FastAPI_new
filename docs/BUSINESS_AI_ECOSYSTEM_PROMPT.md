@@ -206,14 +206,23 @@ a policy config (`autonomy_level` per action type, escalation rules).
   explicitly, the system never grants itself more trust.
 - Prefer extending the shared CRM/service layer over giving an
   individual agent its own storage or bespoke integration.
-- **Current phase:** Phase 0 (data layer) and Phase 2 (one agent end to
-  end) are done — see `app/models`, `app/services/crm.py`, and
-  `app/agents/` (the `Agent` base class + registry, and `SalesAgent` as
-  the first implementation, wired at `POST /agents/{name}/plan` and
-  `POST /agents/{name}/tasks/{id}/approve`). Phase 1's event-driven
-  task spawning was intentionally skipped for now — the sales agent's
-  `plan()` scans open deals directly. Next up: Phase 3 (a text command
-  endpoint against the sales agent), then Phase 4 (learning-loop
-  automation — right now playbook version promotion is a manual API
-  call, not automatic), then Phase 5 (add the next agent, e.g.
-  marketing or HR, reusing `app/agents/base.py` as-is).
+- **Current phase:** Phase 0 (data layer), Phase 2 (one agent end to
+  end), and Phase 3 (text command surface) are done:
+  - `app/models`, `app/services/crm.py` — the data layer.
+  - `app/agents/` — the `Agent` base class + registry, and `SalesAgent`
+    as the first implementation, wired at `POST /agents/{name}/plan`
+    and `POST /agents/{name}/tasks/{id}/approve`.
+  - `app/command/interpreter.py` — `POST /command`, a rule-based
+    text-command router (not LLM-backed yet) covering worklist
+    queries, running an agent's plan, approving a task, and looking up
+    a contact/company/deal by name.
+
+  Phase 1's event-driven task spawning was intentionally skipped for
+  now — the sales agent's `plan()` scans open deals directly. Next up:
+  Phase 4 (learning-loop automation — right now playbook version
+  promotion is a manual API call, not automatic), Phase 5 (add the
+  next agent, e.g. marketing or HR, reusing `app/agents/base.py`
+  as-is — and it'll be reachable through `/command` for free once its
+  plan/approve verbs are added to the interpreter's grammar), and
+  Phase 6 (swap the rule-based interpreter for something LLM-backed,
+  and put real speech-to-text/text-to-speech in front of `/command`).

@@ -23,6 +23,23 @@ Adding another agent (marketing, HR, ...) means subclassing `Agent`
 and adding `@register_agent` — no orchestrator or route changes
 needed.
 
+Also implemented: a single text-command surface (Phase 3) at
+`POST /command` — `{"text": "..."}` in, a plain-language `reply` out.
+It's a small deterministic rule-based router (`app/command/interpreter.py`),
+not an LLM, so it understands a fixed set of patterns today:
+
+- `"what's on my plate"` / `"today's worklist"` — the ranked worklist.
+- `"run the sales plan"` — runs an agent's `plan()` by name.
+- `"approve task <id>"` — human approval → send → complete, same as
+  the `/agents/.../approve` endpoint.
+- `"how's Acme Corp doing"` / `"status of <name>"` — looks up
+  companies/contacts/deals by name.
+
+Voice is meant to sit in front of this unchanged: transcribe to text,
+POST here, speak back `reply`. No speech-to-text/text-to-speech
+provider is wired up yet (Phase 6) — that's a provider choice (Twilio,
+Whisper, ...) for whenever real phone/voice access is needed.
+
 ## Setup
 
 ```bash
