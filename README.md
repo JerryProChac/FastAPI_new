@@ -169,6 +169,22 @@ uvicorn app.main:app --reload
 
 Interactive API docs are then available at `/docs`.
 
+## Try it
+
+With the server running (above), in a second terminal:
+
+```bash
+python scripts/demo.py
+```
+
+Walks a full scenario end to end against your running server — a lead
+comes in, the sales agent plans a follow-up, you approve it by typing
+a plain-English command instead of calling the API directly, the lead
+replies and the system reacts on its own (no re-running the plan), the
+deal closes itself the moment you mark the task won, and the HR agent
+runs the same loop independently. Prints the full audit trail and the
+weekly digest at the end. Stdlib only — no extra installs needed.
+
 ## Test
 
 ```bash
