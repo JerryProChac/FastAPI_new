@@ -43,9 +43,21 @@ not an LLM, so it understands a fixed set of patterns today:
   companies/contacts/deals by name.
 
 Voice is meant to sit in front of this unchanged: transcribe to text,
-POST here, speak back `reply`. No speech-to-text/text-to-speech
-provider is wired up yet (Phase 6) — that's a provider choice (Twilio,
-Whisper, ...) for whenever real phone/voice access is needed.
+POST here, speak back `reply`.
+
+Also implemented (Phase 6): an optional LLM-backed parser
+(`app/command/llm_interpreter.py`) that replaces the fixed grammar
+above with genuine natural-language understanding. It's inactive by
+default — set `ANTHROPIC_API_KEY` (and optionally `COMMAND_LLM_MODEL`,
+default `claude-opus-5`) to turn it on. It makes one forced tool call
+that classifies the command into the same four actions the rule-based
+grammar supports, then dispatches to the exact same execution code
+(`app/command/actions.py`) — the LLM only chooses *what* to do, never
+executes anything itself. Any API failure or safety refusal falls back
+to the deterministic grammar automatically, so `/command` never breaks
+because of the model. Real speech-to-text/text-to-speech is still an
+open provider choice (Twilio, Whisper, ...) for whenever phone/voice
+access is needed — nothing in this backend does audio yet.
 
 Also implemented: the self-correcting learning loop (Phase 4), in
 `app/learning/`:
@@ -69,6 +81,23 @@ Also implemented: the self-correcting learning loop (Phase 4), in
   variant generation later; every other part of the loop (shadow
   traffic, promotion, retirement, audit trail) is unaffected by
   swapping that one function out.
+
+Also implemented (Phase 6): an opt-in scheduler (`app/core/scheduler.py`,
+APScheduler) that calls `run_learning_cycle` on a fixed interval instead
+of needing a human or external cron to hit `POST /learning/run`. Off by
+default — set `LEARNING_CYCLE_INTERVAL_MINUTES` (e.g. `60`) to enable
+it; the app's FastAPI lifespan starts/stops it with the process.
+
+## Configuration
+
+All optional, all off/default until set:
+
+| Env var | Default | Effect |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./crm.db` | Any SQLAlchemy-supported database. |
+| `ANTHROPIC_API_KEY` | unset | Enables the LLM-backed command parser. |
+| `COMMAND_LLM_MODEL` | `claude-opus-5` | Model used for command parsing when the key above is set. |
+| `LEARNING_CYCLE_INTERVAL_MINUTES` | unset | Enables the background scheduler for `run_learning_cycle`. |
 
 ## Setup
 

@@ -1,3 +1,6 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.api.routes import (
@@ -15,8 +18,18 @@ from app.api.routes import (
     tasks,
 )
 from app.core.config import settings
+from app.core.scheduler import start_scheduler, stop_scheduler
 
-app = FastAPI(title=settings.PROJECT_NAME)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    if settings.LEARNING_CYCLE_INTERVAL_MINUTES:
+        start_scheduler(interval_minutes=settings.LEARNING_CYCLE_INTERVAL_MINUTES)
+    yield
+    stop_scheduler()
+
+
+app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 
 app.include_router(health.router)
 app.include_router(contacts.router)

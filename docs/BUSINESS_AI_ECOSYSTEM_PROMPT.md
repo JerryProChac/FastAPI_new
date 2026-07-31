@@ -206,9 +206,8 @@ a policy config (`autonomy_level` per action type, escalation rules).
   explicitly, the system never grants itself more trust.
 - Prefer extending the shared CRM/service layer over giving an
   individual agent its own storage or bespoke integration.
-- **Current phase:** Phase 0 (data layer), Phase 2 (one agent end to
-  end), Phase 3 (text command surface), Phase 4 (learning loop), and
-  Phase 5 (second agent) are done:
+- **Current phase:** Phases 0 and 2 through 6 are done (Phase 1's
+  event-driven task spawning is the one intentional gap — see below):
   - `app/models`, `app/services/crm.py` — the data layer.
   - `app/agents/` — the `Agent` base class + registry, `SalesAgent`
     (deals → follow-up tasks), and `HRAgent` (contacts in an
@@ -218,12 +217,17 @@ a policy config (`autonomy_level` per action type, escalation rules).
     changes — a subclass plus `@register_agent` was the whole
     integration, confirming the registry pattern actually generalizes
     rather than being sales-shaped in disguise.
-  - `app/command/interpreter.py` — `POST /command`, a rule-based
-    text-command router (not LLM-backed yet) covering worklist
-    queries, running an agent's plan, approving a task, and looking up
-    a contact/company/deal by name. Both agents are reachable through
-    it already ("run the hr plan" works the same as "run the sales
-    plan") since it dispatches by name against the registry.
+  - `app/command/actions.py` — the shared execution layer (worklist
+    query, run an agent's plan, approve a task, look up by name) that
+    both command parsers below dispatch to; parsing and execution are
+    intentionally decoupled.
+  - `app/command/interpreter.py` — `POST /command`'s always-available
+    rule-based grammar, and the top-level `interpret_command()` dispatcher.
+  - `app/command/llm_interpreter.py` — the LLM-backed parser, active
+    only when `ANTHROPIC_API_KEY` is set: one forced tool call
+    classifies intent, then hands off to `app/command/actions.py`.
+    Falls back to the rule-based grammar on any API error or refusal —
+    `/command` never breaks because of the model.
   - `app/learning/` — `evaluator.py` runs the self-correcting cycle
     (`POST /learning/run`): promotes a challenger playbook version that
     beats the incumbent by a margin, retires one that falls behind,
@@ -231,19 +235,21 @@ a policy config (`autonomy_level` per action type, escalation rules).
     success rate, and never acts below a minimum sample size.
     `digest.py` (`GET /learning/digest`) is the plain-language weekly
     summary. `challenger.py`'s variant generation is a naive rule-based
-    rewrite — the one piece that's an explicit placeholder for a real
-    LLM call later. New tasks already split 80/20 between a playbook's
+    rewrite — the one piece that's still an explicit placeholder for a
+    real LLM call. New tasks already split 80/20 between a playbook's
     active and challenger versions (`Agent.get_playbook_version_for_task`)
     so a challenger earns real outcome data before any promotion
     decision touches it. This applies to both agents' playbooks.
+  - `app/core/scheduler.py` — an opt-in APScheduler job (enabled via
+    `LEARNING_CYCLE_INTERVAL_MINUTES`, wired through the FastAPI
+    lifespan) that calls `run_learning_cycle` on an interval instead of
+    needing something external to hit `POST /learning/run`.
 
-  Phase 1's event-driven task spawning was intentionally skipped for
-  now — both agents' `plan()` scan CRM state directly (open deals;
-  contacts in a tracked stage) rather than reacting to events.
-  `/learning/run` is also not on any schedule yet — it's meant to be
-  hit by a cron, and nothing in this backend calls it automatically.
-  Next up: Phase 6 (swap the rule-based command interpreter and
-  challenger generator for something LLM-backed, put real
-  speech-to-text/text-to-speech in front of `/command`, and wire up an
-  actual scheduler for `/learning/run`), or a third agent (marketing,
-  accounting) if more breadth is wanted before Phase 6's depth.
+  What's still explicitly out of scope: Phase 1's event-driven task
+  spawning (both agents' `plan()` scan CRM state directly — open deals,
+  contacts in a tracked stage — rather than reacting to domain events),
+  and real speech-to-text/text-to-speech (no audio path exists yet;
+  `/command` is text-in/text-out and voice is meant to sit in front of
+  it unchanged once an STT/TTS provider is chosen). Next up: a third
+  agent (marketing, accounting, ...) to keep proving the registry
+  scales, or building the event-driven backbone Phase 1 skipped.
