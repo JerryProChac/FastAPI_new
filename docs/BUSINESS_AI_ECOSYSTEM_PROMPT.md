@@ -274,6 +274,13 @@ a policy config (`autonomy_level` per action type, escalation rules).
     `LEARNING_CYCLE_INTERVAL_MINUTES`, wired through the FastAPI
     lifespan) that calls `run_learning_cycle` on an interval instead of
     needing something external to hit `POST /learning/run`.
+  - `app/web/index.html` + `app/api/routes/ui.py` — a single-page
+    dashboard served at `GET /`: command bar, live worklist with
+    one-click approve, open deals, quick-add forms, recent activity,
+    and the digest, all as a thin client over the same JSON API. Zero
+    external dependencies (no CDN, no JS framework) — deliberately, so
+    it renders in network-restricted environments too, unlike the
+    auto-generated `/docs` page which needs `cdn.jsdelivr.net`.
 
   What's still explicitly out of scope: real speech-to-text/
   text-to-speech (no audio path exists yet; `/command` is text-in/

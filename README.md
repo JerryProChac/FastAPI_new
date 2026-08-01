@@ -185,6 +185,27 @@ deal closes itself the moment you mark the task won, and the HR agent
 runs the same loop independently. Prints the full audit trail and the
 weekly digest at the end. Stdlib only — no extra installs needed.
 
+## Web dashboard
+
+With the server running, open **http://127.0.0.1:8000/** in a browser
+for a single-page dashboard (`app/web/index.html`, served by
+`app/api/routes/ui.py`) — plain HTML/CSS/JS, no build step, no
+external CDN or JS framework, dark-mode aware. It's a thin client over
+the same JSON API everything else uses:
+
+- The command bar — type anything `/command` understands and see the
+  reply inline.
+- The live worklist, with one-click **Approve**.
+- Open deals at a glance.
+- Quick-add forms for a contact and a deal, so you can generate real
+  data to play with immediately.
+- Recent activity (audit log) and the weekly digest, with a button to
+  run the learning cycle on demand.
+- One "Run plan" button per registered agent.
+
+Worklist and activity auto-refresh every 8 seconds; everything else
+updates immediately after the action that changed it.
+
 ## Test
 
 ```bash

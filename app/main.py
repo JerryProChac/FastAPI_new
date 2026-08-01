@@ -16,6 +16,7 @@ from app.api.routes import (
     learning,
     playbooks,
     tasks,
+    ui,
 )
 from app.core.config import settings
 from app.core.scheduler import start_scheduler, stop_scheduler
@@ -44,3 +45,4 @@ app.include_router(audit_logs.router)
 app.include_router(agents.router)
 app.include_router(command.router)
 app.include_router(learning.router)
+app.include_router(ui.router)
